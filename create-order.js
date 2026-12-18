@@ -1,67 +1,77 @@
 export default async function handler(req, res) {
 
-if(req.method !== "POST"){
-return res.status(405).json({message:"Method not allowed"});
-}
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Method not allowed" });
+  }
 
-try{
+  try {
 
-const { amount, name, email, phone } = req.body;
+    const { amount, name, email, phone } = req.body;
 
-if(!amount || amount <= 0 || !name || !phone){
-return res.status(400).json({ error: "Missing required order details" });
-}
+    // Keep only digits and use the last 10 (removes +91, spaces, dashes)
+    const cleanPhone = String(phone || "").replace(/\D/g, "").slice(-10);
 
-// Build the site origin dynamically so this works on any domain
-// (production, preview deployments, custom domain) without hardcoding it.
-const origin = `https://${req.headers.host}`;
+    if (!amount || amount <= 0 || !name || cleanPhone.length !== 10) {
+      return res.status(400).json({
+        error: "Missing or invalid order details (phone must be 10 digits)"
+      });
+    }
 
-const orderId = "order_" + Date.now() + "_" + Math.floor(Math.random()*10000);
+    // Build the site origin dynamically so this works on any domain
+    const origin = `https://${req.headers.host}`;
 
-const response = await fetch("https://api.cashfree.com/pg/orders", {
-method:"POST",
+    const orderId = "order_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
 
-headers:{
-"Content-Type":"application/json",
-"x-client-id": process.env.CASHFREE_APP_ID,
-"x-client-secret": process.env.CASHFREE_SECRET_KEY,
-"x-api-version":"2022-09-01"
-},
+    const response = await fetch("https://api.cashfree.com/pg/orders", {
+      method: "POST",
 
-body:JSON.stringify({
+      headers: {
+        "Content-Type": "application/json",
+        "x-client-id": process.env.CASHFREE_APP_ID,
+        "x-client-secret": process.env.CASHFREE_SECRET_KEY,
+        "x-api-version": "2025-01-01"
+      },
 
-order_id: orderId,
-order_amount: amount,
-order_currency:"INR",
+      body: JSON.stringify({
+        order_id: orderId,
+        order_amount: Number(amount),
+        order_currency: "INR",
 
-customer_details:{
-customer_id:"cust_"+Date.now(),
-customer_name:name,
-customer_email:email,
-customer_phone:phone
-},
+        customer_details: {
+          customer_id: "cust_" + Date.now(),
+          customer_name: name,
+          customer_email: email || "customer@example.com",
+          customer_phone: cleanPhone
+        },
 
-// This is what makes Cashfree send the customer back to the
-// turmeric site's own success page once payment finishes.
-// {order_id} is replaced by Cashfree itself in the redirect.
-order_meta:{
-return_url: `${origin}/success.html?order_id={order_id}`
-}
+        order_meta: {
+          return_url: `${origin}/success.html?order_id={order_id}`
+        }
+      })
+    });
 
-})
+    const data = await response.json();
 
-});
+    // Shows in Vercel -> Logs, helps find the real problem
+    console.log("Cashfree status:", response.status, JSON.stringify(data));
 
-const data = await response.json();
+    if (!response.ok || !data.payment_session_id) {
+      return res.status(400).json({
+        error: data.message || "Cashfree rejected the order",
+        code: data.code
+      });
+    }
 
-res.status(200).json(data);
+    return res.status(200).json(data);
 
-}catch(error){
+  } catch (error) {
 
-res.status(500).json({
-error:"Payment session creation failed"
-});
+    console.error("create-order error:", error);
 
-}
+    return res.status(500).json({
+      error: "Payment session creation failed"
+    });
+
+  }
 
 }
