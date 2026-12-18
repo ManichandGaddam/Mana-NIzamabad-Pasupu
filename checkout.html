@@ -136,7 +136,7 @@ SHOPPING CART → <strong>CHECKOUT</strong> → ORDER COMPLETE
 <input id="address" placeholder="Address">
 <input id="city" placeholder="City">
 <input id="pincode" placeholder="Pincode">
-<input id="phone" placeholder="Phone">
+<input id="phone" placeholder="Phone (10 digits)">
 <input id="email" placeholder="Email">
 
 </div>
@@ -260,24 +260,39 @@ return;
 
 /* CHECK FORM */
 
-const name = document.getElementById("firstName").value.trim();
+const firstName = document.getElementById("firstName").value.trim();
+const lastName = document.getElementById("lastName").value.trim();
+const name = (firstName + " " + lastName).trim();
 const email = document.getElementById("email").value.trim();
 const phone = document.getElementById("phone").value.trim();
 const address = document.getElementById("address").value.trim();
 
-if(!name || !phone || !address){
+if(!firstName || !phone || !address){
 alert("Please fill all required details");
 return;
 }
 
+/* PHONE MUST BE 10 DIGITS */
 
-/* CALCULATE TOTAL */
+const cleanPhone = phone.replace(/\D/g,"").slice(-10);
 
-let total = 0;
+if(cleanPhone.length !== 10){
+alert("Please enter a valid 10 digit phone number");
+return;
+}
+
+
+/* CALCULATE TOTAL (PRODUCTS + SHIPPING) */
+
+let subtotal = 0;
+let totalQty = 0;
 
 Object.values(cart).forEach(item=>{
-total += item.price * item.qty;
+subtotal += item.price * item.qty;
+totalQty += item.qty;
 });
+
+let total = subtotal + calculateShipping(totalQty);
 
 
 /* STORE ORDER FOR SUCCESS PAGE */
@@ -286,7 +301,7 @@ let orderData = {
 
 name:name,
 email:email,
-phone:phone,
+phone:cleanPhone,
 address:address,
 products:Object.values(cart),
 total:total
@@ -312,7 +327,7 @@ body:JSON.stringify({
 amount: total,
 name:name,
 email:email,
-phone:phone
+phone:cleanPhone
 })
 
 });
@@ -321,7 +336,7 @@ const data = await response.json();
 
 if(!data.payment_session_id){
 
-alert("Payment session error");
+alert(data.error || "Payment session error");
 return;
 
 }
